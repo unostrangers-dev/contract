@@ -18,7 +18,10 @@ pub struct Config {
     /// MagicBlock VRF oracle queue rooms must use.
     pub oracle_queue: Pubkey,
     pub rake_bps: u16,
-    pub min_stake: u64,
+    /// The one table the program hosts: every room stakes exactly this much per player (lamports)…
+    pub table_stake: u64,
+    /// …and seats exactly this many players.
+    pub table_players: u8,
     pub turn_timeout_secs: i64,
     pub join_timeout_secs: i64,
     /// After this long without a VRF callback, anyone may re-request randomness.

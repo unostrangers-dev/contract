@@ -3,7 +3,7 @@
 //! ```text
 //! cargo run -p cardpot-cli -- status                 # wallets, program, config
 //! cargo run -p cardpot-cli -- init-config            # one-time, upgrade authority only
-//! cargo run -p cardpot-cli -- smoke [players] [stake] # full game vs the live VRF oracle
+//! cargo run -p cardpot-cli -- smoke                  # full game at the config's table vs the VRF oracle
 //! cargo run -p cardpot-cli -- resume <room>          # continue a smoke game that was interrupted
 //! cargo run -p cardpot-cli -- sweep                  # move the test players' SOL back
 //! ```
@@ -12,7 +12,8 @@
 //! * `DEVNET_RPC`: RPC URL (default: the public devnet endpoint)
 //! * `CARDPOT_KEYPAIR`: admin / fee payer (default `~/.config/solana/cardpot-devnet.json`)
 //! * `CARDPOT_TREASURY`: treasury keypair (default `~/.config/solana/cardpot-devnet-treasury.json`)
-//! * `CARDPOT_RAKE_BPS`, `CARDPOT_MIN_STAKE`: config for `init-config` (default 500 bps and 0.01 SOL)
+//! * `CARDPOT_RAKE_BPS`, `CARDPOT_TABLE_STAKE`, `CARDPOT_TABLE_PLAYERS`: config for `init-config`
+//!   (default 500 bps, and every table 3 players at 0.25 SOL each)
 //!
 //! Smoke-test players are kept in `~/.config/solana/cardpot-devnet-players/` so their
 //! SOL can always be recovered. Their card seeds are derived from their key and the
@@ -432,9 +433,10 @@ impl App {
                 println!("          admin {}  treasury {}", c.admin, c.treasury);
                 println!("          oracle queue {}", c.oracle_queue);
                 println!(
-                    "          rake {} bps, min stake {}, turn {}s, join {}s, vrf retry {}s / abort {}s{}",
+                    "          rake {} bps, table {} players at {} each, turn {}s, join {}s, vrf retry {}s / abort {}s{}",
                     c.rake_bps,
-                    sol(c.min_stake),
+                    c.table_players,
+                    sol(c.table_stake),
                     c.turn_timeout_secs,
                     c.join_timeout_secs,
                     c.vrf_retry_secs,
@@ -446,15 +448,20 @@ impl App {
         Ok(())
     }
 
-    /// Rake and minimum stake can be overridden with `CARDPOT_RAKE_BPS` and `CARDPOT_MIN_STAKE` (in SOL).
+    /// Rake and the table can be overridden with `CARDPOT_RAKE_BPS`, `CARDPOT_TABLE_STAKE` (SOL per player)
+    /// and `CARDPOT_TABLE_PLAYERS`.
     fn config_args(&self) -> R<ConfigArgs> {
         let rake_bps: u16 = setting("CARDPOT_RAKE_BPS", || "500".into()).parse().map_err(|_| "CARDPOT_RAKE_BPS must be an integer")?;
-        let min_stake: f64 = setting("CARDPOT_MIN_STAKE", || "0.01".into()).parse().map_err(|_| "CARDPOT_MIN_STAKE must be SOL, e.g. 0.05")?;
+        let stake: f64 =
+            setting("CARDPOT_TABLE_STAKE", || "0.25".into()).parse().map_err(|_| "CARDPOT_TABLE_STAKE must be SOL, e.g. 0.25")?;
+        let players: u8 =
+            setting("CARDPOT_TABLE_PLAYERS", || "3".into()).parse().map_err(|_| "CARDPOT_TABLE_PLAYERS must be 2-4")?;
         Ok(ConfigArgs {
             treasury: pk(&self.treasury.pubkey()),
             oracle_queue: queue(),
             rake_bps,
-            min_stake: (min_stake * SOL as f64).round() as u64,
+            table_stake: (stake * SOL as f64).round() as u64,
+            table_players: players,
             turn_timeout_secs: 30,
             join_timeout_secs: 600,
             vrf_retry_secs: 30,
@@ -510,11 +517,10 @@ impl App {
         Ok(())
     }
 
-    fn smoke(&mut self, n: usize, stake: u64) -> R<()> {
+    /// Plays one full game at the config's table (the program accepts no other).
+    fn smoke(&mut self) -> R<()> {
         let cfg = self.rpc.config()?.ok_or("config not initialized; run init-config first")?;
-        if stake < cfg.min_stake {
-            return Err(format!("stake below the minimum of {}", sol(cfg.min_stake)));
-        }
+        let (n, stake) = (cfg.table_players as usize, cfg.table_stake);
         let kps: Vec<Keypair> = (0..n).map(player_keypair).collect::<R<_>>()?;
         let room_id = now_ms();
         let room = room_pda(&pk(&kps[0].pubkey()), room_id);
@@ -768,14 +774,7 @@ fn run() -> R<()> {
     match args.first().map(String::as_str) {
         Some("status") | None => app.status(),
         Some("init-config") => app.init_config(),
-        Some("smoke") => {
-            let n: usize = args.get(1).map(|s| s.parse().map_err(|_| "players must be 2-4")).transpose()?.unwrap_or(2);
-            if !(2..=4).contains(&n) {
-                return Err("players must be 2-4".into());
-            }
-            let stake: f64 = args.get(2).map(|s| s.parse().map_err(|_| "stake must be SOL, e.g. 0.01")).transpose()?.unwrap_or(0.01);
-            app.smoke(n, (stake * SOL as f64).round() as u64)
-        }
+        Some("smoke") => app.smoke(),
         Some("resume") => app.resume(parse_pubkey(args.get(1).ok_or("usage: resume <room>")?)?),
         Some("sweep") => app.sweep(),
         Some(other) => Err(format!("unknown command {other}; see the top of cli/src/main.rs")),

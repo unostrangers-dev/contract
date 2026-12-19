@@ -111,6 +111,8 @@ struct Env {
     treasury: Keypair,
     cranker: Keypair,
     rng: u64,
+    /// Seats per room in the config right now; `create_room` switches it as needed.
+    table_players: u8,
 }
 
 impl Env {
@@ -150,7 +152,7 @@ impl Env {
         acc.data[13..45].copy_from_slice(&admin.pubkey().to_bytes());
         svm.set_account(a(&pd), acc).unwrap();
 
-        let mut env = Env { svm, admin, treasury, cranker, rng: 0 };
+        let mut env = Env { svm, admin, treasury, cranker, rng: 0, table_players: 2 };
         let admin_kp = env.admin.insecure_clone();
         env.send(&[env.init_config_ix(&admin_kp)], &[&admin_kp]).unwrap();
         env
@@ -161,7 +163,8 @@ impl Env {
             treasury: pk(&self.treasury.pubkey()),
             oracle_queue: queue(),
             rake_bps: RAKE_BPS,
-            min_stake: SOL / 100,
+            table_stake: STAKE,
+            table_players: self.table_players,
             turn_timeout_secs: 30,
             join_timeout_secs: 600,
             vrf_retry_secs: 30,
@@ -229,12 +232,32 @@ impl Env {
 
     // ---- instructions
 
+    /// Points the config's table at `players` seats (admin `update_config`).
+    fn set_table(&mut self, players: u8) {
+        self.table_players = players;
+        let admin = self.admin.insecure_clone();
+        let i = ix(
+            cardpot::instruction::UpdateConfig { args: self.config_args(), new_admin: None }.data(),
+            cardpot::accounts::UpdateConfig { admin: pk(&admin.pubkey()), config: config_pda() }.to_account_metas(None),
+        );
+        self.send(&[i], &[&admin]).unwrap();
+    }
+
     fn create_room(&mut self, creator: &Player, id: u64, max_players: u8, allowlist: Vec<Pubkey>) -> Pubkey {
+        if max_players != self.table_players {
+            self.set_table(max_players);
+        }
+        let (room, i) = self.create_room_ix(creator, id, STAKE, max_players, allowlist);
+        self.send(&[i], &[&creator.kp]).unwrap();
+        room
+    }
+
+    fn create_room_ix(&self, creator: &Player, id: u64, stake: u64, max_players: u8, allowlist: Vec<Pubkey>) -> (Pubkey, Instruction) {
         let room = room_pda(&creator.key(), id);
         let i = ix(
             cardpot::instruction::CreateRoom {
                 room_id: id,
-                stake: STAKE,
+                stake,
                 max_players,
                 allowlist,
                 seed_root: creator.root(),
@@ -249,8 +272,7 @@ impl Env {
             }
             .to_account_metas(None),
         );
-        self.send(&[i], &[&creator.kp]).unwrap();
-        room
+        (room, i)
     }
 
     fn join(&mut self, p: &Player, room: Pubkey) -> Result<(), String> {
@@ -472,6 +494,34 @@ fn config_requires_upgrade_authority() {
     let admin = env.admin.insecure_clone();
     let e = env.send(&[upd(&admin, args)], &[&admin]).unwrap_err();
     assert!(e.contains("RakeTooHigh"), "{e}");
+}
+
+#[test]
+fn rooms_must_match_the_config_table() {
+    let mut env = Env::new();
+    env.set_table(3);
+    let p = env.player();
+    // Wrong seat count or wrong stake: rejected.
+    let (_, i) = env.create_room_ix(&p, 1, STAKE, 2, vec![]);
+    let e = env.send(&[i], &[&p.kp]).unwrap_err();
+    assert!(e.contains("WrongTableSize"), "{e}");
+    let (_, i) = env.create_room_ix(&p, 2, STAKE * 2, 3, vec![]);
+    let e = env.send(&[i], &[&p.kp]).unwrap_err();
+    assert!(e.contains("WrongStake"), "{e}");
+    // Exactly the table: accepted.
+    let (room, i) = env.create_room_ix(&p, 3, STAKE, 3, vec![]);
+    env.send(&[i], &[&p.kp]).unwrap();
+    assert_eq!(env.room(&room).max_players, 3);
+    // The config itself only takes 2-4 seats and a non-zero stake.
+    let admin = env.admin.insecure_clone();
+    let mut args = env.config_args();
+    args.table_players = 5;
+    let upd = ix(
+        cardpot::instruction::UpdateConfig { args, new_admin: None }.data(),
+        cardpot::accounts::UpdateConfig { admin: pk(&admin.pubkey()), config: config_pda() }.to_account_metas(None),
+    );
+    let e = env.send(&[upd], &[&admin]).unwrap_err();
+    assert!(e.contains("InvalidPlayerCount"), "{e}");
 }
 
 #[test]

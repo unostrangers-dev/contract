@@ -1,7 +1,7 @@
 # uno strangers: the `cardpot` program
 
 On-chain, pot-based color-matching card game for Solana (official UNO-style rules). The on-chain program is called `cardpot`.
-2–4 players each pay the room's stake into the room account; the first player to empty their hand wins the pot minus the house rake.
+Every room is the one table set in the config (`table_players` seats, 2–4, at exactly `table_stake` per player); each player pays the stake into the room account and the first to empty their hand wins the pot minus the house rake. The admin can change the table with `update_config`; rooms already open keep theirs.
 
 Matchmaking is meant to run off-chain. The program enforces everything that touches money or the rules.
 
@@ -23,7 +23,8 @@ Integration tests (`programs/cardpot/tests/game.rs`) run the real MagicBlock VRF
 ## Devnet
 
 Deployed at `DZSjtU92XuiUXeufVVYmzExPC1JZSaPLVrsYDC7MUUxH` and configured against MagicBlock's devnet VRF oracle queue
-(`Cuj97ggrhhidhbu39TijNVqE74xvKJ69gDervRUXAxGh`): 5% rake, 0.01 SOL minimum stake, 30 s turns.
+(`Cuj97ggrhhidhbu39TijNVqE74xvKJ69gDervRUXAxGh`): 5% rake, 0.01 SOL minimum stake, 30 s turns. That deployment predates the
+fixed-table config (`table_stake` / `table_players`), so the current build can't read its config account.
 Full 2- and 4-player games have been played against the live oracle; it answers in about 0.4–0.8 s.
 
 Wallets (all outside the repo, in `~/.config/solana/`):
@@ -39,7 +40,7 @@ Operator CLI (`cli/`; reads `DEVNET_RPC` from the environment or `.env.devnet`, 
 
 ```bash
 cargo run -p cardpot-cli -- status              # program, wallets, config
-cargo run -p cardpot-cli -- smoke 4 0.01        # full game vs the live oracle, settle, check payout, compute report
+cargo run -p cardpot-cli -- smoke               # full game at the config's table vs the live oracle, settle, check payout
 cargo run -p cardpot-cli -- resume <room>       # finish a smoke game that was interrupted
 cargo run -p cardpot-cli -- sweep               # return the test players' SOL to the admin wallet
 ```

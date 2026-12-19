@@ -8,9 +8,9 @@ pub enum CardpotError {
     InvalidTimeouts,
     #[msg("Program is paused")]
     Paused,
-    #[msg("Stake is below the minimum")]
-    StakeTooLow,
-    #[msg("Rooms take 2 to 4 players")]
+    #[msg("Stake doesn't match the table stake in the config")]
+    WrongStake,
+    #[msg("Tables take 2 to 4 players")]
     InvalidPlayerCount,
     #[msg("Allowlist is too long or misses the creator")]
     InvalidAllowlist,
@@ -64,4 +64,6 @@ pub enum CardpotError {
     WrongAccount,
     #[msg("Arithmetic overflow")]
     Overflow,
+    #[msg("Number of seats doesn't match the table in the config")]
+    WrongTableSize,
 }

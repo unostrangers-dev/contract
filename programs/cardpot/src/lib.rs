@@ -64,7 +64,8 @@ pub struct ConfigArgs {
     pub treasury: Pubkey,
     pub oracle_queue: Pubkey,
     pub rake_bps: u16,
-    pub min_stake: u64,
+    pub table_stake: u64,
+    pub table_players: u8,
     pub turn_timeout_secs: i64,
     pub join_timeout_secs: i64,
     pub vrf_retry_secs: i64,
@@ -75,6 +76,11 @@ pub struct ConfigArgs {
 impl ConfigArgs {
     fn apply(&self, c: &mut Config) -> Result<()> {
         require!(self.rake_bps <= MAX_RAKE_BPS, CardpotError::RakeTooHigh);
+        require!(self.table_stake > 0, CardpotError::WrongStake);
+        require!(
+            (MIN_PLAYERS..=MAX_PLAYERS as u8).contains(&self.table_players),
+            CardpotError::InvalidPlayerCount
+        );
         require!(
             self.turn_timeout_secs > 0
                 && self.join_timeout_secs > 0
@@ -85,7 +91,8 @@ impl ConfigArgs {
         c.treasury = self.treasury;
         c.oracle_queue = self.oracle_queue;
         c.rake_bps = self.rake_bps;
-        c.min_stake = self.min_stake;
+        c.table_stake = self.table_stake;
+        c.table_players = self.table_players;
         c.turn_timeout_secs = self.turn_timeout_secs;
         c.join_timeout_secs = self.join_timeout_secs;
         c.vrf_retry_secs = self.vrf_retry_secs;
@@ -136,11 +143,9 @@ pub mod cardpot {
         let cfg = &ctx.accounts.config;
         let creator = ctx.accounts.creator.key();
         require!(!cfg.paused, CardpotError::Paused);
-        require!(stake >= cfg.min_stake && stake > 0, CardpotError::StakeTooLow);
-        require!(
-            (MIN_PLAYERS..=MAX_PLAYERS as u8).contains(&max_players),
-            CardpotError::InvalidPlayerCount
-        );
+        // Every room is the config's table: same stake, same number of seats.
+        require!(stake == cfg.table_stake, CardpotError::WrongStake);
+        require!(max_players == cfg.table_players, CardpotError::WrongTableSize);
         require!(
             allowlist.len() <= max_players as usize && (allowlist.is_empty() || allowlist.contains(&creator)),
             CardpotError::InvalidAllowlist

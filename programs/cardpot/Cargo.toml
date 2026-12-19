@@ -19,6 +19,8 @@ idl-build = ["anchor-lang/idl-build"]
 anchor-debug = []
 custom-heap = []
 custom-panic = []
+# Local-validator build with a local oracle instead of MagicBlock VRF (see VRF_IDENTITY). Never deploy it.
+localnet = []
 
 
 [dependencies]

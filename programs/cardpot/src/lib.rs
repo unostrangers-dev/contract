@@ -13,7 +13,7 @@ use anchor_lang::system_program::{self, Transfer};
 use ephemeral_rollups_sdk::anchor::vrf;
 use ephemeral_rollups_sdk::vrf::{
     compat::Instruction as VrfInstruction,
-    consts::{program_identity_pubkey, scoped_vrf_identity_const},
+    consts::program_identity_pubkey,
     instructions::{create_request_randomness_ix_const, RequestRandomnessParams},
     types::SerializableAccountMeta,
 };
@@ -35,7 +35,26 @@ pub const PROGRAM_IDENTITY: Pubkey = program_identity_pubkey(&crate::ID);
 /// can sign as it, so its signature proves a callback is a genuine fulfillment.
 /// Computed at compile time: the SDK's `#[vrf_callback]` macro derives it at
 /// runtime, which costs ~700k compute units per callback.
-pub const VRF_IDENTITY: Pubkey = Pubkey::new_from_array(scoped_vrf_identity_const(&crate::ID).0);
+#[cfg(not(feature = "localnet"))]
+pub const VRF_IDENTITY: Pubkey =
+    Pubkey::new_from_array(ephemeral_rollups_sdk::vrf::consts::scoped_vrf_identity_const(&crate::ID).0);
+
+/// Local-validator builds only (`--features localnet`): no MagicBlock oracle runs on a
+/// local validator, so requests are only recorded in the room and a local oracle
+/// script signs the callbacks with this key instead. Never deploy such a build.
+#[cfg(feature = "localnet")]
+pub const VRF_IDENTITY: Pubkey = anchor_lang::pubkey!("DE2xdQYYNjeoecP9cLWb1d76pTNpUQDEzdcYwznjBr6o");
+
+/// Sends a randomness request to MagicBlock's VRF program. A `localnet` build skips the
+/// CPI and leaves the request in `room.pending` for the local oracle to answer.
+macro_rules! request_vrf {
+    ($accounts:expr, $ix:expr) => {{
+        #[cfg(not(feature = "localnet"))]
+        $accounts.invoke_signed_vrf(&$accounts.player.to_account_info(), &$ix)?;
+        #[cfg(feature = "localnet")]
+        let _ = &$ix;
+    }};
+}
 
 pub const CONFIG_SEED: &[u8] = b"config";
 pub const ROOM_SEED: &[u8] = b"room";
@@ -189,7 +208,7 @@ pub mod cardpot {
             let nonce = begin_request(room, PendingKind::Deal, now);
             let queue = room.oracle_queue;
             let ix = vrf_request_ix(player, queue, room_key, nonce);
-            ctx.accounts.invoke_signed_vrf(&ctx.accounts.player.to_account_info(), &ix)?;
+            request_vrf!(ctx.accounts, ix);
             emit!(GameStarted { room: room_key, players: ctx.accounts.room.players.len() as u8 });
         }
         Ok(())
@@ -311,7 +330,7 @@ pub mod cardpot {
                 room.phase = TurnPhase::Normal;
                 let nonce = begin_request(room, PendingKind::Penalty { seat: victim, count }, now);
                 let ix = vrf_request_ix(signer, room.oracle_queue, room_key, nonce);
-                ctx.accounts.invoke_signed_vrf(&ctx.accounts.player.to_account_info(), &ix)?;
+                request_vrf!(ctx.accounts, ix);
             }
             _ => {
                 let next = room.next_seat(seat, 1);
@@ -332,7 +351,7 @@ pub mod cardpot {
         require!(room.phase == TurnPhase::Normal, CardpotError::CannotDraw);
         let nonce = begin_request(room, PendingKind::Voluntary { seat }, now);
         let ix = vrf_request_ix(signer, room.oracle_queue, room_key, nonce);
-        ctx.accounts.invoke_signed_vrf(&ctx.accounts.player.to_account_info(), &ix)?;
+        request_vrf!(ctx.accounts, ix);
         Ok(())
     }
 
@@ -382,7 +401,7 @@ pub mod cardpot {
         // Keep the original `requested_at` so the abort timer isn't reset.
         room.pending = Some(Pending { nonce: room.nonce, retried_at: now, ..p });
         let ix = vrf_request_ix(signer, room.oracle_queue, room_key, room.nonce);
-        ctx.accounts.invoke_signed_vrf(&ctx.accounts.player.to_account_info(), &ix)?;
+        request_vrf!(ctx.accounts, ix);
         Ok(())
     }
 

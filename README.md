@@ -22,10 +22,10 @@ Integration tests (`programs/cardpot/tests/game.rs`) run the real MagicBlock VRF
 
 ## Devnet
 
-Deployed at `DZSjtU92XuiUXeufVVYmzExPC1JZSaPLVrsYDC7MUUxH` and configured against MagicBlock's devnet VRF oracle queue
-(`Cuj97ggrhhidhbu39TijNVqE74xvKJ69gDervRUXAxGh`): 5% rake, 0.01 SOL minimum stake, 30 s turns. That deployment predates the
-fixed-table config (`table_stake` / `table_players`), so the current build can't read its config account.
-Full 2- and 4-player games have been played against the live oracle; it answers in about 0.4–0.8 s.
+The program ID is `5Xeg4kzsmqzz3QZ8fFFmyaUz4qH44QT44amwe5tdX8rD`. It isn't deployed anywhere yet; the first deploy needs the program keypair
+(`~/.config/solana/uno-strangers-program-keypair.json`, see below). Configure it against MagicBlock's devnet VRF oracle
+queue (`Cuj97ggrhhidhbu39TijNVqE74xvKJ69gDervRUXAxGh`) with `init-config`. On a local validator, build with
+`--features localnet` instead (no MagicBlock oracle there).
 
 Wallets (all outside the repo, in `~/.config/solana/`):
 
@@ -33,7 +33,7 @@ Wallets (all outside the repo, in `~/.config/solana/`):
 |---|---|
 | `cardpot-devnet.json` | upgrade authority, config admin, pays for operator transactions |
 | `cardpot-devnet-treasury.json` | treasury that receives the rake |
-| `cardpot-program-keypair.json` | backup of the program ID keypair (`target/deploy/` is gitignored) |
+| `uno-strangers-program-keypair.json` | the program ID keypair, needed for the first deploy (copy it to `target/deploy/cardpot-keypair.json`, which is gitignored) |
 | `cardpot-devnet-players/` | throwaway players for smoke games |
 
 Operator CLI (`cli/`; reads `DEVNET_RPC` from the environment or `.env.devnet`, see `.env.devnet.example`):
@@ -47,11 +47,11 @@ cargo run -p cardpot-cli -- sweep               # return the test players' SOL t
 
 The CLI's `Player` (seed derivation, Merkle proofs, reading a hidden hand) is the reference for clients.
 
-Upgrading the program:
+Deploying (the first time; later upgrades pass the program ID `5Xeg4kzsmqzz3QZ8fFFmyaUz4qH44QT44amwe5tdX8rD` instead of the keypair file):
 
 ```bash
 cargo build-sbf --manifest-path programs/cardpot/Cargo.toml --arch v0
-solana program deploy target/deploy/cardpot.so --program-id DZSjtU92XuiUXeufVVYmzExPC1JZSaPLVrsYDC7MUUxH \
+solana program deploy target/deploy/cardpot.so --program-id ~/.config/solana/uno-strangers-program-keypair.json \
   -k ~/.config/solana/cardpot-devnet.json -u "$DEVNET_RPC" --use-rpc
 ```
 

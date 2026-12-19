@@ -26,7 +26,7 @@ use cards::*;
 use errors::CardpotError;
 use state::*;
 
-declare_id!("DZSjtU92XuiUXeufVVYmzExPC1JZSaPLVrsYDC7MUUxH");
+declare_id!("5Xeg4kzsmqzz3QZ8fFFmyaUz4qH44QT44amwe5tdX8rD");
 
 /// This program's identity PDA, which signs randomness requests.
 pub const PROGRAM_IDENTITY: Pubkey = program_identity_pubkey(&crate::ID);

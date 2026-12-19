@@ -7,10 +7,10 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-cardpot = "DZSjtU92XuiUXeufVVYmzExPC1JZSaPLVrsYDC7MUUxH"
+cardpot = "5Xeg4kzsmqzz3QZ8fFFmyaUz4qH44QT44amwe5tdX8rD"
 
 [programs.devnet]
-cardpot = "DZSjtU92XuiUXeufVVYmzExPC1JZSaPLVrsYDC7MUUxH"
+cardpot = "5Xeg4kzsmqzz3QZ8fFFmyaUz4qH44QT44amwe5tdX8rD"
 
 [provider]
 cluster = "localnet"

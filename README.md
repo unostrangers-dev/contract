@@ -102,12 +102,6 @@ Deliberate deviations (can become lobby settings later):
 - Draws are with replacement (see above).
 - Hand size is capped at 48 and draws per player at 512; exceeding either eliminates the player (practically unreachable).
 
-## Not done yet
-
-- An indexer that records settled games from chain (for match history).
-- Off-chain matchmaker (creates allowlisted rooms).
-- Security audit before real money.
-
 ## License
 
 MIT, see [LICENSE](LICENSE).
